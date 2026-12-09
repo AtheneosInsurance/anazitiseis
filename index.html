@@ -225,12 +225,13 @@ footer img{height:46px}
       <div class="panel">
         <h3>Δικές μου επιπλέον διευθύνσεις</h3>
         <textarea id="aliasEd" placeholder="π.χ. motor@atheneosbrokers.gr"></textarea>
-        <div class="hint">Διευθύνσεις από τις οποίες στέλνετε κι εσείς (aliases). Η κύρια διεύθυνση του λογαριασμού αναγνωρίζεται αυτόματα.</div>
+        <div class="hint">Συνήθως δεν χρειάζεται: η κύρια διεύθυνση και όσες στέλνετε «ως» αναγνωρίζονται αυτόματα. Συμπληρώστε μόνο ό,τι λείπει.</div>
       </div>
       <div class="panel">
         <h3>Κοινόχρηστα γραμματοκιβώτια</h3>
         <textarea id="sharedEd" placeholder="π.χ. motor@atheneosbrokers.gr"></textarea>
         <div class="hint">Ένα ανά γραμμή. Εμφανίζονται στην επιλογή «Γραμματοκιβώτιο». Ο καθένας βλέπει μόνο όσα έχει ήδη πρόσβαση στο Outlook.</div>
+        <div class="hint" id="autoSendAsInfo"></div>
       </div>
       <div class="panel">
         <h3>Αποκλεισμοί αποστολέων</h3>
@@ -343,6 +344,7 @@ const DEFAULT_SETTINGS = {
   internalDomains: ["atheneosbrokers.gr", "atheneos1911.gr", "atheneos.gr", "atheneos.net", "atheneos.onmicrosoft.com"],
   myAliases: [],
   sharedMailboxes: [],
+  autoSendAs: [],
   exclude: ["noreply", "no-reply", "donotreply", "do-not-reply", "mailer-daemon", "postmaster", "newsletter", "notifications@", "notification@"],
   excludeSubjects: ["Αυτόματη απάντηση", "Automatic reply", "Autoreply", "Out of Office", "Εκτός γραφείου", "Undeliverable", "Ανεπίδοτο", "Μη παραδοθέν", "Read:", "Αναγνώστηκε:", "Διαβάστηκε:", "Delivered:"],
   searches: [
@@ -489,8 +491,11 @@ async function graph(url) {
   }
   throw new Error("Η Microsoft δεν απαντά — δοκιμάστε ξανά σε λίγο.");
 }
+function primaryAddresses() {
+  return me ? [me.mail, me.userPrincipalName, ...(me.proxyAddresses || []).map(p => p.replace(/^smtp:/i, ""))].filter(Boolean).map(a => a.toLowerCase()) : [];
+}
 function myAddresses() {
-  const s = new Set(settings.myAliases.map(a => a.toLowerCase()));
+  const s = new Set([...settings.myAliases, ...(settings.autoSendAs || [])].map(a => a.toLowerCase()));
   if (me) { [me.mail, me.userPrincipalName, ...(me.proxyAddresses || []).map(p => p.replace(/^smtp:/i, ""))].forEach(a => a && s.add(a.toLowerCase())); }
   return [...s];
 }
@@ -577,6 +582,7 @@ async function getMessages(fromDate, onProgress, force) {
     info = changed ? `ενημερώθηκαν ${changed} μηνύματα` : "από τη μνήμη";
   }
   memCache = c; idbPut(key, c);
+  if (!state.mailbox) detectSendAs(c.msgs);
   const mine = state.mailbox ? [state.mailbox.toLowerCase()] : myAddresses();
   const msgs = c.msgs.filter(m => m.date >= need).map(m => ({ ...m, mine: m.sent || mine.includes(m.from.address) }));
   return { msgs, info };
@@ -624,8 +630,20 @@ function selectSearch(id) {
   renderList(); renderRun();
 }
 function setRange(days) { state.from = daysAgo(days); state.to = new Date(); state.to.setHours(23, 59, 59, 999); state.preset = days; }
+/* βρίσκει αυτόματα από τα Απεσταλμένα από ποιες άλλες διευθύνσεις στέλνει ο χρήστης (π.χ. ως motor@) */
+function detectSendAs(msgs) {
+  const prim = primaryAddresses(); if (!prim.length) return;
+  const found = new Set(settings.autoSendAs || []);
+  for (const m of msgs) {
+    const a = m.from.address;
+    if (m.sent && a && !prim.includes(a) && isInternal(a)) found.add(a);
+  }
+  const list = [...found].sort();
+  if (list.join() !== (settings.autoSendAs || []).join()) { settings.autoSendAs = list; saveSettings(); renderMailboxes(); }
+}
+function mailboxList() { return [...new Set([...(settings.sharedMailboxes || []), ...(settings.autoSendAs || [])])].sort(); }
 function renderMailboxes() {
-  const list = settings.sharedMailboxes || [];
+  const list = mailboxList();
   $("#mbRow").style.display = list.length ? "" : "none";
   if (state.mailbox && !list.includes(state.mailbox)) state.mailbox = "";
   $("#mbSel").innerHTML = `<option value="">Το δικό μου</option>` + list.map(a => `<option value="${esc(a)}" ${a === state.mailbox ? "selected" : ""}>${esc(a)}</option>`).join("");
@@ -753,6 +771,9 @@ function renderSettings() {
   $("#internalEd").value = settings.internalDomains.join("\n");
   $("#aliasEd").value = settings.myAliases.join("\n");
   $("#sharedEd").value = (settings.sharedMailboxes || []).join("\n");
+  const au = settings.autoSendAs || [];
+  $("#autoSendAsInfo").innerHTML = au.length ? `<b>Εντοπίστηκαν αυτόματα</b> από τα Απεσταλμένα σας (δεν χρειάζεται να τα γράψετε): ${au.map(esc).join(", ")} · <a href="#" id="clearAuto">καθαρισμός</a>` : "Οι διευθύνσεις από τις οποίες στέλνετε (π.χ. ως motor@) εντοπίζονται αυτόματα μετά την πρώτη αναζήτηση.";
+  const ca = $("#clearAuto"); if (ca) ca.onclick = e => { e.preventDefault(); settings.autoSendAs = []; saveSettings(); renderSettings(); };
   $("#exclEd").value = settings.exclude.join("\n");
   $("#exclSubjEd").value = settings.excludeSubjects.join("\n");
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
@@ -774,10 +795,11 @@ $("#addGroup").onclick = () => { readSettingsForm(); settings.groups.push({ id: 
 $("#saveSettings").onclick = () => { readSettingsForm(); saveSettings(); state.counts = {}; selectSearch(state.searchId); notice("Οι ρυθμίσεις αποθηκεύτηκαν."); setTimeout(() => notice(""), 2500); };
 $("#resetSettings").onclick = () => { if (!confirm("Επαναφορά όλων των ομάδων και αναζητήσεων στις προεπιλογές;")) return; settings = clone(DEFAULT_SETTINGS); saveSettings(); renderSettings(); selectSearch(settings.searches[0].id); };
 $("#exportSettings").onclick = () => { readSettingsForm(); const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(settings, null, 2)], { type: "application/json" })); a.download = "atheneos-anazitiseis-rythmiseis.json"; a.click(); };
+  const exp = { ...settings }; delete exp.autoSendAs;   // τα αυτόματα είναι προσωπικά του καθενός
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(exp, null, 2)], { type: "application/json" })); a.download = "atheneos-anazitiseis-rythmiseis.json"; a.click(); };
 $("#importSettings").onchange = async e => {
   try { const s = JSON.parse(await e.target.files[0].text()); if (s.version !== 1 || !Array.isArray(s.groups) || !Array.isArray(s.searches)) throw 0;
-    settings = s; saveSettings(); renderSettings(); state.counts = {}; selectSearch(settings.searches[0]?.id); notice("Οι ρυθμίσεις εισήχθησαν."); }
+    s.autoSendAs = settings.autoSendAs || []; s.sharedMailboxes = s.sharedMailboxes || []; settings = s; saveSettings(); renderSettings(); state.counts = {}; selectSearch(settings.searches[0]?.id); notice("Οι ρυθμίσεις εισήχθησαν."); }
   catch (x) { notice("Το αρχείο δεν είναι έγκυρο αρχείο ρυθμίσεων.", "warn"); }
   e.target.value = "";
 };
