@@ -1,0 +1,131 @@
+{
+  "version": 1,
+  "publishedAt": "2026-12-09T11:49:24.281Z",
+  "publishedBy": "p.atheneos@atheneosbrokers.gr",
+  "groups": [
+    {
+      "id": "insurers",
+      "name": "Ασφαλιστικές",
+      "members": [
+        "interamerican.gr",
+        "ethniki-asfalistiki.gr",
+        "allianz.gr",
+        "generali.gr",
+        "groupama.gr",
+        "europaiki-pisti.gr",
+        "ergohellas.gr",
+        "eurolife.gr",
+        "nnhellas.gr",
+        "metlife.gr",
+        "minetta.gr"
+      ]
+    },
+    {
+      "id": "partners",
+      "name": "Συνεργάτες",
+      "members": [
+        "info@aixmikinsep.com",
+        "info@peppas-asfalies.gr",
+        "giwrghs@gmail.com",
+        "tsiroschristos@gmail.com",
+        "empedoc@gmail.com",
+        "dimest71@yahoo.com",
+        "argo2156@otenet.gr",
+        "dv.tzortzis@gmail.com",
+        "diasfalisi@gmail.com",
+        "info@alfamoney.gr",
+        "orca1966@gmail.com",
+        "backoffice@novaxia.gr",
+        "howdengroup.com",
+        "info@verio-insurance.gr",
+        "smartcare.gr",
+        "christos.sklavounos@yahoo.com",
+        "panos720@yahoo.gr",
+        "xanstefanidou@yahoo.gr",
+        "paristzanetos@gmail.com",
+        "paristzanetos@yahoo.gr"
+      ]
+    }
+  ],
+  "searches": [
+    {
+      "id": "s-their",
+      "name": "Δεν μου έχουν απαντήσει",
+      "type": "theirReply",
+      "groups": [
+        "insurers",
+        "partners",
+        "__rest"
+      ],
+      "days": 15,
+      "minWait": 2,
+      "keywords": "",
+      "onlyTo": true,
+      "coll": true,
+      "dir": "in"
+    },
+    {
+      "id": "s-mine",
+      "name": "Δεν έχω απαντήσει",
+      "type": "myReply",
+      "groups": [
+        "insurers",
+        "partners",
+        "__rest"
+      ],
+      "days": 15,
+      "minWait": 0,
+      "keywords": "",
+      "onlyTo": false,
+      "coll": true,
+      "dir": "in"
+    },
+    {
+      "id": "s-ren",
+      "name": "Ανανεώσεις από ασφαλιστικές",
+      "type": "keyword",
+      "groups": [
+        "insurers"
+      ],
+      "days": 30,
+      "minWait": 0,
+      "keywords": "ανανέωση, ανανεωτήριο, λήξη",
+      "onlyTo": false,
+      "dir": "in"
+    }
+  ],
+  "restName": "Πελάτες",
+  "internalDomains": [
+    "atheneosbrokers.gr",
+    "atheneos1911.gr",
+    "atheneos.gr",
+    "atheneos.net",
+    "atheneos.onmicrosoft.com"
+  ],
+  "exclude": [
+    "noreply",
+    "no-reply",
+    "donotreply",
+    "do-not-reply",
+    "mailer-daemon",
+    "postmaster",
+    "newsletter",
+    "notifications@",
+    "notification@"
+  ],
+  "excludeSubjects": [
+    "Αυτόματη απάντηση",
+    "Automatic reply",
+    "Autoreply",
+    "Out of Office",
+    "Εκτός γραφείου",
+    "Undeliverable",
+    "Ανεπίδοτο",
+    "Μη παραδοθέν",
+    "Read:",
+    "Αναγνώστηκε:",
+    "Διαβάστηκε:",
+    "Delivered:"
+  ],
+  "sharedMailboxes": []
+}
