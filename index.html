@@ -159,6 +159,9 @@ footer img{height:46px}
             <div class="spacer"></div>
             <button class="btn small" id="editSearch">Επεξεργασία</button>
           </div>
+          <div class="row" id="mbRow">
+            <div class="field"><label>Γραμματοκιβώτιο</label><select id="mbSel" style="min-width:260px"></select></div>
+          </div>
           <div class="row">
             <div class="field">
               <label>Περίοδος</label>
@@ -225,6 +228,11 @@ footer img{height:46px}
         <div class="hint">Διευθύνσεις από τις οποίες στέλνετε κι εσείς (aliases). Η κύρια διεύθυνση του λογαριασμού αναγνωρίζεται αυτόματα.</div>
       </div>
       <div class="panel">
+        <h3>Κοινόχρηστα γραμματοκιβώτια</h3>
+        <textarea id="sharedEd" placeholder="π.χ. motor@atheneosbrokers.gr"></textarea>
+        <div class="hint">Ένα ανά γραμμή. Εμφανίζονται στην επιλογή «Γραμματοκιβώτιο». Ο καθένας βλέπει μόνο όσα έχει ήδη πρόσβαση στο Outlook.</div>
+      </div>
+      <div class="panel">
         <h3>Αποκλεισμοί αποστολέων</h3>
         <textarea id="exclEd"></textarea>
         <div class="hint">Ολόκληρη διεύθυνση, domain (π.χ. <b>@microsoft.com</b>) ή λέξη που περιέχεται στη διεύθυνση (π.χ. <b>noreply</b>). Αυτοματοποιημένα μηνύματα που δεν χρειάζονται απάντηση.</div>
@@ -260,7 +268,9 @@ footer img{height:46px}
       </ul>
       <p><b>Ομάδες επαφών</b>: ορίζονται στις «Ρυθμίσεις ομάδων» με domains (π.χ. <i>interamerican.gr</i>) ή ολόκληρες διευθύνσεις. Μπορείτε να προσθέσετε όσες ομάδες θέλετε.</p>
       <p><b>Το κουμπί «Άνοιγμα»</b> ανοίγει το συγκεκριμένο email στο Outlook στο web.</p>
-      <p><b>Περιορισμοί</b>: «απάντηση» θεωρείται μήνυμα μέσα στην ίδια συνομιλία (ίδιο νήμα). Αν απαντήσατε με καινούργιο email αντί για «Απάντηση», η εφαρμογή δεν το καταλαβαίνει. Οι λέξεις-κλειδιά ψάχνονται στο θέμα και στους πρώτους ~250 χαρακτήρες του κειμένου. Κοινόχρηστα γραμματοκιβώτια (π.χ. motor@) δεν ελέγχονται σε αυτή την έκδοση.</p>
+      <p><b>Περιορισμοί</b>: «απάντηση» θεωρείται μήνυμα μέσα στην ίδια συνομιλία (ίδιο νήμα). Αν απαντήσατε με καινούργιο email αντί για «Απάντηση», η εφαρμογή δεν το καταλαβαίνει. Οι λέξεις-κλειδιά ψάχνονται στο θέμα και στους πρώτους ~250 χαρακτήρες του κειμένου. </p>
+      <p><b>Απαντήσεις συναδέλφων</b>: αν στη συνομιλία το τελευταίο μήνυμα είναι συναδέλφου (π.χ. απάντησε και σας έβαλε στην κοινοποίηση), θεωρείται απαντημένο. Με την επιλογή «όσα χειρίζεται συνάδελφος» κρύβονται και οι συνομιλίες όπου ο πελάτης ξαναέγραψε μετά την απάντηση του συναδέλφου.</p>
+      <p><b>Κοινόχρηστα γραμματοκιβώτια</b> (π.χ. motor@): προσθέστε τα στις Ρυθμίσεις και επιλέξτε τα στο «Γραμματοκιβώτιο». Απάντηση θεωρείται κάθε μήνυμα που στάλθηκε από το κοινόχρηστο ή από συνάδελφο μέσα στη συνομιλία. Για να φαίνονται οι απαντήσεις που στέλνονται «ως motor@», πρέπει στο Microsoft 365 να είναι ενεργή η ρύθμιση «Copy items sent as this mailbox».</p>
     </div>
   </section>
 </main>
@@ -290,6 +300,7 @@ footer img{height:46px}
     <div class="field"><label>Λέξεις-κλειδιά (προαιρετικά, με κόμμα)</label><input type="text" id="mKw"></div>
     <div class="field" id="mOptReply">
       <label class="check"><input type="checkbox" id="mOnlyTo"> Μόνο όταν είμαι / είναι στο «Προς» (όχι μόνο στην κοινοποίηση)</label>
+      <label class="check" style="margin-top:8px"><input type="checkbox" id="mColl"> Να μην εμφανίζονται όσα έχει απαντήσει ή χειρίζεται συνάδελφος</label>
     </div>
     <div class="field" id="mOptKw">
       <label>Φάκελοι</label>
@@ -315,6 +326,7 @@ const APP_CONFIG = {
 /* =================================================================== */
 
 const SCOPES = ["User.Read", "Mail.Read"];
+const SCOPES_SHARED = ["User.Read", "Mail.Read", "Mail.Read.Shared"];
 const STORE_KEY = "atheneos-outlook-search-settings-v1";
 const REST = "__rest";
 const SPECIAL = ["__internal", "__excluded"];
@@ -330,11 +342,12 @@ const DEFAULT_SETTINGS = {
   restName: "Πελάτες",
   internalDomains: ["atheneosbrokers.gr", "atheneos1911.gr", "atheneos.gr", "atheneos.net", "atheneos.onmicrosoft.com"],
   myAliases: [],
+  sharedMailboxes: [],
   exclude: ["noreply", "no-reply", "donotreply", "do-not-reply", "mailer-daemon", "postmaster", "newsletter", "notifications@", "notification@"],
   excludeSubjects: ["Αυτόματη απάντηση", "Automatic reply", "Autoreply", "Out of Office", "Εκτός γραφείου", "Undeliverable", "Ανεπίδοτο", "Μη παραδοθέν", "Read:", "Αναγνώστηκε:", "Διαβάστηκε:", "Delivered:"],
   searches: [
-    { id: "s-their", name: "Δεν μου έχουν απαντήσει", type: "theirReply", groups: ["insurers", "partners", REST], days: 15, minWait: 2, keywords: "", onlyTo: true, dir: "in" },
-    { id: "s-mine", name: "Δεν έχω απαντήσει", type: "myReply", groups: ["insurers", "partners", REST], days: 15, minWait: 0, keywords: "", onlyTo: false, dir: "in" },
+    { id: "s-their", name: "Δεν μου έχουν απαντήσει", type: "theirReply", groups: ["insurers", "partners", REST], days: 15, minWait: 2, keywords: "", onlyTo: true, coll: true, dir: "in" },
+    { id: "s-mine", name: "Δεν έχω απαντήσει", type: "myReply", groups: ["insurers", "partners", REST], days: 15, minWait: 0, keywords: "", onlyTo: false, coll: true, dir: "in" },
     { id: "s-ren", name: "Ανανεώσεις από ασφαλιστικές", type: "keyword", groups: ["insurers"], days: 30, minWait: 0, keywords: "ανανέωση, ανανεωτήριο, λήξη", onlyTo: false, dir: "in" }
   ]
 };
@@ -351,7 +364,7 @@ const uid = () => "s-" + Math.random().toString(36).slice(2, 9);
 const clone = o => JSON.parse(JSON.stringify(o));
 
 function loadSettings() {
-  try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && s.version === 1 && Array.isArray(s.groups)) return s; } catch (e) {}
+  try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && s.version === 1 && Array.isArray(s.groups)) { s.sharedMailboxes = s.sharedMailboxes || []; s.searches.forEach(x => { if (x.coll === undefined) x.coll = true; }); return s; } } catch (e) {}
   return clone(DEFAULT_SETTINGS);
 }
 function saveSettings() { try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (e) {} }
@@ -359,7 +372,7 @@ function groupName(id) { if (id === REST) return settings.restName || "Υπόλ�
 function allGroupIds() { return [...settings.groups.map(g => g.id), REST]; }
 const TYPE_LABEL = { theirReply: "Στάλθηκαν από εμένα — χωρίς απάντηση", myReply: "Ήρθαν σε εμένα — δεν έχω απαντήσει", keyword: "Αναζήτηση λέξεων" };
 let settings = loadSettings();
-let state = { searchId: settings.searches[0]?.id, from: null, to: null, minWait: 0, groups: [], kw: "", lastRows: [], counts: {} };
+let state = { mailbox: "", searchId: settings.searches[0]?.id, from: null, to: null, minWait: 0, groups: [], kw: "", lastRows: [], counts: {} };
 let msal = null, account = null, me = null, demo = false;
 
 
@@ -394,6 +407,9 @@ function subjectIgnored(s) { const n = norm(s).trim(); return settings.excludeSu
 /* msg: {id, subject, preview, date, conv, from:{name,address}, to:[...], cc:[...], link, mine, deleted, attach} */
 function runEngine(msgs, search, opts) {
   const { from, to, minWait, groups, kw } = opts;
+  const shared = !!opts.shared;
+  const colleague = m => !m.mine && classify(m.from.address) === "__internal";
+  const ours = m => m.mine || colleague(m);
   const now = Date.now(), kws = lines(kw || "").map(norm);
   const inRange = m => m.date >= from && m.date <= to;
   const kwOk = m => !kws.length || kws.some(k => norm(m.subject + " " + m.preview).includes(k));
@@ -421,18 +437,22 @@ function runEngine(msgs, search, opts) {
       const wait = Math.floor((now - last.date) / 86400000);
       if (wait < (minWait || 0)) continue;
       if (search.type === "theirReply") {
-        if (!last.mine) continue;
+        if (shared ? !ours(last) : !last.mine) continue;
         const cands = search.onlyTo ? last.to : [...last.to, ...last.cc];
         const ext = cands.map(c => ({ c, g: classify(c.address) })).filter(x => x.g && !SPECIAL.includes(x.g));
         if (!ext.length) continue;
         const order = allGroupIds(); ext.sort((a, b) => order.indexOf(a.g) - order.indexOf(b.g));
         const hit = ext.find(x => groups.includes(x.g)); if (!hit) continue;
-        pushRow(last, hit.c, hit.g, { n: list.length, others: ext.length - 1 });
+        pushRow(last, hit.c, hit.g, { n: list.length, others: ext.length - 1, by: shared ? (last.from.name || last.from.address) : "" });
       } else {
-        if (last.mine || last.deleted) continue;
+        if (ours(last) || last.deleted) continue;          // τελευταίο μήνυμα δικό μας ή συναδέλφου = απαντήθηκε
+        if (!shared && search.coll) {                         // το χειρίζεται συνάδελφος: η πιο πρόσφατη δική μας απάντηση είναι συναδέλφου
+          const lastOurs = [...list].reverse().find(ours);
+          if (lastOurs && colleague(lastOurs)) continue;
+        }
         const g = classify(last.from.address);
         if (!g || SPECIAL.includes(g) || !groups.includes(g)) continue;
-        if (search.onlyTo && me && !last.to.some(t => myAddresses().includes((t.address || "").toLowerCase()))) continue;
+        if (search.onlyTo && !shared && me && !last.to.some(t => myAddresses().includes((t.address || "").toLowerCase()))) continue;
         pushRow(last, last.from, g, { n: list.length });
       }
     }
@@ -455,8 +475,9 @@ function initMsal() {
   }).catch(e => notice("Σφάλμα σύνδεσης: " + esc(e.message), "warn"));
 }
 async function token() {
-  try { return (await msal.acquireTokenSilent({ scopes: SCOPES, account })).accessToken; }
-  catch (e) { await msal.acquireTokenRedirect({ scopes: SCOPES, account }); throw e; }
+  const scopes = state.mailbox ? SCOPES_SHARED : SCOPES;
+  try { return (await msal.acquireTokenSilent({ scopes, account })).accessToken; }
+  catch (e) { await msal.acquireTokenRedirect({ scopes, account }); throw e; }
 }
 async function graph(url) {
   const full = url.startsWith("http") ? url : "https://graph.microsoft.com/v1.0" + url;
@@ -476,14 +497,17 @@ function myAddresses() {
 /* --- ανάκτηση: παράλληλα κομμάτια + τοπική μνήμη (IndexedDB) με ενημέρωση μόνο των αλλαγών --- */
 const SEL = "id,subject,bodyPreview,receivedDateTime,sentDateTime,lastModifiedDateTime,conversationId,from,toRecipients,ccRecipients,webLink,hasAttachments,parentFolderId,isDraft";
 const PARALLEL = 4, KEEP_DAYS = 120;
-let folderIds = null;
+const folderIdsBy = {};
+const mbBase = () => state.mailbox ? "/users/" + encodeURIComponent(state.mailbox) : "/me";
 async function getFolderIds() {
-  if (folderIds) return folderIds;
+  if (folderIdsBy[mbBase()]) return folderIdsBy[mbBase()];
   const f = {};
   await Promise.all(["sentitems", "deleteditems", "junkemail", "drafts"].map(async k => {
-    try { f[k] = (await graph(`/me/mailFolders/${k}?$select=id`)).id; } catch (e) {}
+    try { f[k] = (await graph(`${mbBase()}/mailFolders/${k}?$select=id`)).id; } catch (e) {
+      if (/^40[34]/.test(e.message) && state.mailbox) throw new Error("Δεν έχετε πρόσβαση στο γραμματοκιβώτιο " + state.mailbox + " (ή δεν έχει δοθεί η άδεια Mail.Read.Shared).");
+    }
   }));
-  return folderIds = f;
+  return folderIdsBy[mbBase()] = f;
 }
 function mapMsg(m, f) {
   if (m.isDraft || m.parentFolderId === f.drafts || m.parentFolderId === f.junkemail) return null;
@@ -499,7 +523,7 @@ function mapMsg(m, f) {
 }
 async function fetchFilter(filter, onPage) {
   const f = await getFolderIds(); const out = [];
-  let url = `/me/messages?$filter=${encodeURIComponent(filter)}&$select=${SEL}&$top=1000`;
+  let url = `${mbBase()}/messages?$filter=${encodeURIComponent(filter)}&$select=${SEL}&$top=1000`;
   while (url) {
     const page = await graph(url);
     for (const m of page.value) out.push({ raw: m, msg: mapMsg(m, f) });
@@ -526,7 +550,7 @@ async function idbClear() { try { const d = await idb(); await new Promise(ok =>
 
 let memCache = null;
 async function getMessages(fromDate, onProgress, force) {
-  const key = "u:" + account.homeAccountId;
+  const key = "u:" + account.homeAccountId + "|" + (state.mailbox || "me");
   let c = force ? null : (memCache && memCache.key === key ? memCache : await idbGet(key));
   const need = fromDate.getTime(), started = Date.now();
   let info;
@@ -553,7 +577,7 @@ async function getMessages(fromDate, onProgress, force) {
     info = changed ? `ενημερώθηκαν ${changed} μηνύματα` : "από τη μνήμη";
   }
   memCache = c; idbPut(key, c);
-  const mine = myAddresses();
+  const mine = state.mailbox ? [state.mailbox.toLowerCase()] : myAddresses();
   const msgs = c.msgs.filter(m => m.date >= need).map(m => ({ ...m, mine: m.sent || mine.includes(m.from.address) }));
   return { msgs, info };
 }
@@ -600,8 +624,15 @@ function selectSearch(id) {
   renderList(); renderRun();
 }
 function setRange(days) { state.from = daysAgo(days); state.to = new Date(); state.to.setHours(23, 59, 59, 999); state.preset = days; }
+function renderMailboxes() {
+  const list = settings.sharedMailboxes || [];
+  $("#mbRow").style.display = list.length ? "" : "none";
+  if (state.mailbox && !list.includes(state.mailbox)) state.mailbox = "";
+  $("#mbSel").innerHTML = `<option value="">Το δικό μου</option>` + list.map(a => `<option value="${esc(a)}" ${a === state.mailbox ? "selected" : ""}>${esc(a)}</option>`).join("");
+}
 function renderRun() {
   const s = currentSearch(); if (!s) return;
+  renderMailboxes();
   $("#sTitle").textContent = s.name; $("#sDesc").textContent = TYPE_LABEL[s.type];
   $("#dFrom").value = iso(state.from); $("#dTo").value = iso(state.to);
   $("#minWait").value = state.minWait; $("#kw").value = state.kw;
@@ -614,6 +645,7 @@ function renderRun() {
 document.querySelectorAll("#presets button").forEach(b => b.onclick = () => { setRange(+b.dataset.d); renderRun(); });
 $("#dFrom").onchange = e => { state.from = new Date(e.target.value + "T00:00:00"); state.preset = null; renderRun(); };
 $("#dTo").onchange = e => { state.to = new Date(e.target.value + "T23:59:59"); state.preset = null; renderRun(); };
+$("#mbSel").onchange = e => { state.mailbox = e.target.value; state.counts = {}; renderList(); };
 $("#minWait").onchange = e => state.minWait = +e.target.value || 0;
 $("#kw").oninput = e => state.kw = e.target.value;
 
@@ -633,7 +665,7 @@ async function run() {
       msgs = r.msgs; info = r.info; forceNext = false;
     }
     state.info = info + " · " + ((performance.now() - t0) / 1000).toFixed(1) + " δευτ.";
-    const rows = runEngine(msgs, s, { from: state.from.getTime(), to: state.to.getTime(), minWait: state.minWait, groups: state.groups, kw: state.kw });
+    const rows = runEngine(msgs, s, { from: state.from.getTime(), to: state.to.getTime(), minWait: state.minWait, groups: state.groups, kw: state.kw, shared: !demo && !!state.mailbox });
     state.lastRows = rows; state.counts[s.id] = rows.length; renderList(); renderResults(s, rows, msgs.length);
   } catch (e) {
     $("#results").innerHTML = `<div class="empty">Σφάλμα: ${esc(e.message)}</div>`;
@@ -660,7 +692,7 @@ function renderResults(s, rows, scanned) {
       h += `<tr>
         <td class="days ${s.type === "keyword" ? "" : waitCls(r.wait)}">${s.type === "keyword" ? esc(r.dir) : r.wait + (r.wait === 1 ? " ημέρα" : " ημέρες")}</td>
         <td class="who"><div class="nm">${esc(r.name || r.address)}</div><div class="ad">${esc(r.address)}${r.others ? ` +${r.others}` : ""}</div></td>
-        <td class="sc"><div class="subj">${r.attach ? "📎 " : ""}${esc(r.subject)}</div><div class="prev">${esc(r.preview)}</div></td>
+        <td class="sc"><div class="subj">${r.attach ? "📎 " : ""}${esc(r.subject)}</div><div class="prev">${r.by ? "Στάλθηκε από: " + esc(r.by) + " · " : ""}${esc(r.preview)}</div></td>
         <td style="white-space:nowrap">${fmtDate(r.date)}</td>
         <td><a class="open" href="${esc(r.link)}" target="_blank" rel="noopener" ${demo ? 'onclick="alert(\'Στο δείγμα δεν ανοίγει email. Με σύνδεση ανοίγει το email στο Outlook.\');return false;"' : ""}>Άνοιγμα ↗</a></td></tr>`;
     });
@@ -685,7 +717,7 @@ function openEditor(s, isNew) {
   editing = { ...clone(s), isNew };
   $("#mTitle").textContent = isNew ? "Νέα αναζήτηση" : "Επεξεργασία αναζήτησης";
   $("#mName").value = s.name; $("#mType").value = s.type; $("#mDays").value = s.days; $("#mMin").value = s.minWait;
-  $("#mKw").value = s.keywords || ""; $("#mOnlyTo").checked = !!s.onlyTo; $("#mDir").value = s.dir || "in";
+  $("#mKw").value = s.keywords || ""; $("#mOnlyTo").checked = !!s.onlyTo; $("#mColl").checked = s.coll !== false; $("#mDir").value = s.dir || "in";
   $("#mDelete").style.visibility = isNew ? "hidden" : "visible";
   renderEditorGroups(); toggleEditorOpts(); $("#modalBg").classList.add("show");
 }
@@ -698,7 +730,7 @@ $("#mType").onchange = toggleEditorOpts;
 $("#mCancel").onclick = () => $("#modalBg").classList.remove("show");
 $("#mSave").onclick = () => {
   const s = { id: editing.id, name: $("#mName").value.trim() || "Χωρίς όνομα", type: $("#mType").value, groups: editing.groups,
-    days: Math.max(1, +$("#mDays").value || 15), minWait: Math.max(0, +$("#mMin").value || 0), keywords: $("#mKw").value.trim(), onlyTo: $("#mOnlyTo").checked, dir: $("#mDir").value };
+    days: Math.max(1, +$("#mDays").value || 15), minWait: Math.max(0, +$("#mMin").value || 0), keywords: $("#mKw").value.trim(), onlyTo: $("#mOnlyTo").checked, coll: $("#mColl").checked, dir: $("#mDir").value };
   if (editing.isNew) settings.searches.push(s); else settings.searches = settings.searches.map(x => x.id === s.id ? s : x);
   saveSettings(); $("#modalBg").classList.remove("show"); delete state.counts[s.id]; selectSearch(s.id);
 };
@@ -708,7 +740,7 @@ $("#mDelete").onclick = () => {
   $("#modalBg").classList.remove("show"); selectSearch(settings.searches[0]?.id);
 };
 $("#editSearch").onclick = () => currentSearch() && openEditor(currentSearch(), false);
-$("#addSearch").onclick = () => openEditor({ id: uid(), name: "", type: "myReply", groups: allGroupIds(), days: 15, minWait: 0, keywords: "", onlyTo: false, dir: "in" }, true);
+$("#addSearch").onclick = () => openEditor({ id: uid(), name: "", type: "myReply", groups: allGroupIds(), days: 15, minWait: 0, keywords: "", onlyTo: false, coll: true, dir: "in" }, true);
 
 /* ---------- settings tab ---------- */
 function renderSettings() {
@@ -720,6 +752,7 @@ function renderSettings() {
   $("#restName").value = settings.restName;
   $("#internalEd").value = settings.internalDomains.join("\n");
   $("#aliasEd").value = settings.myAliases.join("\n");
+  $("#sharedEd").value = (settings.sharedMailboxes || []).join("\n");
   $("#exclEd").value = settings.exclude.join("\n");
   $("#exclSubjEd").value = settings.excludeSubjects.join("\n");
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
@@ -733,6 +766,7 @@ function readSettingsForm() {
   settings.restName = $("#restName").value.trim() || "Υπόλοιποι";
   settings.internalDomains = $("#internalEd").value.split(/\n+/).map(x => x.trim()).filter(Boolean);
   settings.myAliases = $("#aliasEd").value.split(/\n+/).map(x => x.trim()).filter(Boolean);
+  settings.sharedMailboxes = $("#sharedEd").value.split(/\n+/).map(x => x.trim().toLowerCase()).filter(Boolean);
   settings.exclude = $("#exclEd").value.split(/\n+/).map(x => x.trim()).filter(Boolean);
   settings.excludeSubjects = $("#exclSubjEd").value.split(/\n+/).map(x => x.trim()).filter(Boolean);
 }
