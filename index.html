@@ -342,8 +342,9 @@ const APP_CONFIG = {
 };
 /* =================================================================== */
 
-const APP_VERSION = "1.6", APP_DATE = "09/12/2026";
+const APP_VERSION = "1.6.1", APP_DATE = "09/12/2026";
 const CHANGELOG = [
+  ["1.6.1", "09/12/2026", "Διόρθωση: άνοιγμα email στην εφαρμογή Outlook."],
   ["1.6", "09/12/2026", "Ο καθένας βλέπει αυτόματα τα γραμματοκιβώτια στα οποία έχει πρόσβαση."],
   ["1.5.1", "09/12/2026", "Εμφανής επιβεβαίωση στην «Αποθήκευση ρυθμίσεων»."],
   ["1.5", "09/12/2026", "Άνοιγμα email στην εφαρμογή Outlook (κλασικό) ή στο web."],
@@ -844,6 +845,8 @@ $("#openIn").onchange = e => { try { localStorage.setItem(OPEN_KEY, e.target.val
   if (e.target.value === "desktop") notice("Για άνοιγμα στην εφαρμογή Outlook χρειάζεται μία φορά σε κάθε υπολογιστή το αρχείο <a href=\"outlook-protocol.reg\" download>outlook-protocol.reg</a> (διπλό κλικ → Ναι). Λειτουργεί με το <b>κλασικό</b> Outlook, όχι με το νέο Outlook."); };
 const entryIdCache = {};
 function b64ToHex(s) {
+  // Η Microsoft αφαιρεί τα "=" και προσθέτει στο τέλος ένα ψηφίο (0/1/2) με το πλήθος τους
+  if (/[0-2]$/.test(s) && (s.length - 1) % 4 !== 1) s = s.slice(0, -1) + "=".repeat(+s.slice(-1));
   s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "=";
   const bin = atob(s); let h = ""; for (let i = 0; i < bin.length; i++) h += bin.charCodeAt(i).toString(16).padStart(2, "0");
   return h.toUpperCase();
@@ -858,7 +861,7 @@ async function openMessage(e) {
       hex = entryIdCache[id] = b64ToHex(r.value[0].targetId);
     }
     window.location.href = "outlook:" + hex;
-  } catch (x) { notice("Δεν ήταν δυνατό το άνοιγμα στην εφαρμογή — ανοίγει στο web.", "warn"); window.open(a.href, "_blank", "noopener"); }
+  } catch (x) { toast("Δεν ήταν δυνατό το άνοιγμα στην εφαρμογή (" + esc(x.message || x) + ") — ανοίγει στο web.", 7000); window.open(a.href, "_blank", "noopener"); }
 }
 
 /* ---------- search editor ---------- */
