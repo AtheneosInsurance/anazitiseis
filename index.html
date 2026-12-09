@@ -192,6 +192,8 @@ footer img{height:46px}
           <div class="panel-head">
             <div><h3 style="margin:0">Αποτελέσματα</h3></div>
             <div class="spacer"></div>
+            <div class="field" style="flex-direction:row;align-items:center;gap:8px;margin-right:10px"><label for="openIn" style="margin:0">Άνοιγμα email σε:</label>
+              <select id="openIn"><option value="web">Outlook στο web</option><option value="desktop">Εφαρμογή Outlook (κλασικό)</option></select></div>
             <button class="btn small" id="csvBtn" disabled>Εξαγωγή σε Excel (CSV)</button>
           </div>
           <div id="results"><div class="empty">Επιλέξτε αναζήτηση και πατήστε «Εκτέλεση αναζήτησης».</div></div>
@@ -275,7 +277,7 @@ footer img{height:46px}
         <li><b>Αναζήτηση λέξεων</b> — όλα τα email (εισερχόμενα ή/και απεσταλμένα) της περιόδου με τις λέξεις-κλειδιά, ανά ομάδα επαφών.</li>
       </ul>
       <p><b>Ομάδες επαφών</b>: ορίζονται στις «Ρυθμίσεις ομάδων» με domains (π.χ. <i>interamerican.gr</i>) ή ολόκληρες διευθύνσεις. Οι <b>κοινές</b> ομάδες και αναζητήσεις τις ορίζει ο διαχειριστής και ενημερώνονται αυτόματα για όλους· ο καθένας μπορεί να προσθέσει και δικές του.</p>
-      <p><b>Το κουμπί «Άνοιγμα»</b> ανοίγει το συγκεκριμένο email στο Outlook στο web.</p>
+      <p><b>Το κουμπί «Άνοιγμα»</b> ανοίγει το email στο Outlook στο web ή —αν το επιλέξετε πάνω από τα αποτελέσματα— στην <b>εφαρμογή Outlook (κλασικό)</b> που είναι ήδη ανοιχτή. Για την εφαρμογή χρειάζεται μία φορά σε κάθε υπολογιστή το αρχείο <a href="outlook-protocol.reg" download>outlook-protocol.reg</a>: διπλό κλικ → Ναι (δεν χρειάζονται δικαιώματα διαχειριστή). Το <b>νέο Outlook</b> δεν υποστηρίζει άνοιγμα συγκεκριμένου email από link· εκεί χρησιμοποιήστε το web.</p>
       <p><b>Περιορισμοί</b>: «απάντηση» θεωρείται μήνυμα μέσα στην ίδια συνομιλία (ίδιο νήμα). Αν απαντήσατε με καινούργιο email αντί για «Απάντηση», η εφαρμογή δεν το καταλαβαίνει. Οι λέξεις-κλειδιά ψάχνονται στο θέμα και στους πρώτους ~250 χαρακτήρες του κειμένου. </p>
       <p><b>Απαντήσεις συναδέλφων</b>: αν στη συνομιλία το τελευταίο μήνυμα είναι συναδέλφου (π.χ. απάντησε και σας έβαλε στην κοινοποίηση), θεωρείται απαντημένο. Με την επιλογή «όσα χειρίζεται συνάδελφος» κρύβονται και οι συνομιλίες όπου ο πελάτης ξαναέγραψε μετά την απάντηση του συναδέλφου.</p>
       <p><b>Κοινόχρηστα γραμματοκιβώτια</b> (π.χ. motor@): προσθέστε τα στις Ρυθμίσεις και επιλέξτε τα στο «Γραμματοκιβώτιο». Απάντηση θεωρείται κάθε μήνυμα που στάλθηκε από το κοινόχρηστο ή από συνάδελφο μέσα στη συνομιλία. Για να φαίνονται οι απαντήσεις που στέλνονται «ως motor@», πρέπει στο Microsoft 365 να είναι ενεργή η ρύθμιση «Copy items sent as this mailbox».</p>
@@ -466,7 +468,7 @@ function runEngine(msgs, search, opts) {
   const rows = [];
   const pushRow = (m, addrObj, grp, extra = {}) => {
     const wait = Math.floor((now - m.date) / 86400000);
-    rows.push({ grp, date: m.date, wait, name: addrObj?.name || "", address: addrObj?.address || "", subject: m.subject || "(χωρίς θέμα)", preview: m.preview || "", link: m.link, attach: m.attach, ...extra });
+    rows.push({ grp, date: m.date, wait, name: addrObj?.name || "", address: addrObj?.address || "", subject: m.subject || "(χωρίς θέμα)", preview: m.preview || "", link: m.link, id: m.id, attach: m.attach, ...extra });
   };
   if (search.type === "keyword") {
     for (const m of msgs) {
@@ -529,10 +531,12 @@ async function token() {
   try { return (await msal.acquireTokenSilent({ scopes, account })).accessToken; }
   catch (e) { await msal.acquireTokenRedirect({ scopes, account }); throw e; }
 }
-async function graph(url) {
+async function graph(url, body) {
   const full = url.startsWith("http") ? url : "https://graph.microsoft.com/v1.0" + url;
   for (let i = 0; i < 5; i++) {
-    const r = await fetch(full, { headers: { Authorization: "Bearer " + await token() } });
+    const opt = { headers: { Authorization: "Bearer " + await token() } };
+    if (body) { opt.method = "POST"; opt.headers["Content-Type"] = "application/json"; opt.body = JSON.stringify(body); }
+    const r = await fetch(full, opt);
     if (r.status === 429 || r.status === 503) { await new Promise(s => setTimeout(s, (parseInt(r.headers.get("Retry-After")) || 3) * 1000)); continue; }
     if (!r.ok) { let t = ""; try { t = (await r.json()).error.message; } catch (e) {} throw new Error(r.status + " " + t); }
     return r.json();
@@ -760,11 +764,12 @@ function renderResults(s, rows, scanned) {
         <td class="who"><div class="nm">${esc(r.name || r.address)}</div><div class="ad">${esc(r.address)}${r.others ? ` +${r.others}` : ""}</div></td>
         <td class="sc"><div class="subj">${r.attach ? "📎 " : ""}${esc(r.subject)}</div><div class="prev">${r.by ? "Στάλθηκε από: " + esc(r.by) + " · " : ""}${esc(r.preview)}</div></td>
         <td style="white-space:nowrap">${fmtDate(r.date)}</td>
-        <td><a class="open" href="${esc(r.link)}" target="_blank" rel="noopener" ${demo ? 'onclick="alert(\'Στο δείγμα δεν ανοίγει email. Με σύνδεση ανοίγει το email στο Outlook.\');return false;"' : ""}>Άνοιγμα ↗</a></td></tr>`;
+        <td><a class="open" href="${esc(r.link)}" data-mid="${esc(r.id || "")}" target="_blank" rel="noopener" ${demo ? 'onclick="alert(\'Στο δείγμα δεν ανοίγει email. Με σύνδεση ανοίγει το email στο Outlook.\');return false;"' : ""}>Άνοιγμα ↗</a></td></tr>`;
     });
     h += `</tbody></table></div>`;
   });
   $("#results").innerHTML = h;
+  if (!demo) document.querySelectorAll("a.open[data-mid]").forEach(a => a.onclick = openMessage);
   const fr = $("#fullRefresh"); if (fr) fr.onclick = e => { e.preventDefault(); forceNext = true; run(); };
 }
 $("#csvBtn").onclick = () => {
@@ -776,6 +781,30 @@ $("#csvBtn").onclick = () => {
   a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
   a.download = `${s.name.replace(/[^\p{L}\p{N} _-]/gu, "")} ${iso(new Date())}.csv`; a.click();
 };
+
+/* ---------- άνοιγμα email: web ή εφαρμογή Outlook (κλασικό, μέσω outlook:ENTRYID) ---------- */
+const OPEN_KEY = "atheneos-anazitiseis-open-in";
+try { $("#openIn").value = localStorage.getItem(OPEN_KEY) || "web"; } catch (e) {}
+$("#openIn").onchange = e => { try { localStorage.setItem(OPEN_KEY, e.target.value); } catch (x) {}
+  if (e.target.value === "desktop") notice("Για άνοιγμα στην εφαρμογή Outlook χρειάζεται μία φορά σε κάθε υπολογιστή το αρχείο <a href=\"outlook-protocol.reg\" download>outlook-protocol.reg</a> (διπλό κλικ → Ναι). Λειτουργεί με το <b>κλασικό</b> Outlook, όχι με το νέο Outlook."); };
+const entryIdCache = {};
+function b64ToHex(s) {
+  s = s.replace(/-/g, "+").replace(/_/g, "/"); while (s.length % 4) s += "=";
+  const bin = atob(s); let h = ""; for (let i = 0; i < bin.length; i++) h += bin.charCodeAt(i).toString(16).padStart(2, "0");
+  return h.toUpperCase();
+}
+async function openMessage(e) {
+  if ($("#openIn").value !== "desktop") return;            // web: κανονικό link
+  e.preventDefault(); const a = e.currentTarget, id = a.dataset.mid;
+  try {
+    let hex = entryIdCache[id];
+    if (!hex) {
+      const r = await graph(`${mbBase()}/translateExchangeIds`, { inputIds: [id], sourceIdType: "restId", targetIdType: "entryId" });
+      hex = entryIdCache[id] = b64ToHex(r.value[0].targetId);
+    }
+    window.location.href = "outlook:" + hex;
+  } catch (x) { notice("Δεν ήταν δυνατό το άνοιγμα στην εφαρμογή — ανοίγει στο web.", "warn"); window.open(a.href, "_blank", "noopener"); }
+}
 
 /* ---------- search editor ---------- */
 let editing = null;
