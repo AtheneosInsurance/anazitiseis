@@ -473,34 +473,89 @@ function myAddresses() {
   if (me) { [me.mail, me.userPrincipalName, ...(me.proxyAddresses || []).map(p => p.replace(/^smtp:/i, ""))].forEach(a => a && s.add(a.toLowerCase())); }
   return [...s];
 }
-async function fetchMessages(fromDate, onProgress) {
-  const folderIds = {};
-  await Promise.all(["sentitems", "deleteditems", "junkemail", "drafts"].map(async f => {
-    try { folderIds[f] = (await graph(`/me/mailFolders/${f}?$select=id`)).id; } catch (e) {}
+/* --- ανάκτηση: παράλληλα κομμάτια + τοπική μνήμη (IndexedDB) με ενημέρωση μόνο των αλλαγών --- */
+const SEL = "id,subject,bodyPreview,receivedDateTime,sentDateTime,lastModifiedDateTime,conversationId,from,toRecipients,ccRecipients,webLink,hasAttachments,parentFolderId,isDraft";
+const PARALLEL = 4, KEEP_DAYS = 120;
+let folderIds = null;
+async function getFolderIds() {
+  if (folderIds) return folderIds;
+  const f = {};
+  await Promise.all(["sentitems", "deleteditems", "junkemail", "drafts"].map(async k => {
+    try { f[k] = (await graph(`/me/mailFolders/${k}?$select=id`)).id; } catch (e) {}
   }));
-  const mine = myAddresses();
-  const sel = "id,subject,bodyPreview,receivedDateTime,sentDateTime,conversationId,from,toRecipients,ccRecipients,webLink,hasAttachments,parentFolderId,isDraft";
-  let url = `/me/messages?$filter=receivedDateTime ge ${fromDate.toISOString()}&$orderby=receivedDateTime desc&$select=${sel}&$top=500`;
-  const out = [];
+  return folderIds = f;
+}
+function mapMsg(m, f) {
+  if (m.isDraft || m.parentFolderId === f.drafts || m.parentFolderId === f.junkemail) return null;
+  const fromA = m.from?.emailAddress || {};
+  const map = l => (l || []).map(r => ({ name: r.emailAddress?.name || "", address: (r.emailAddress?.address || "").toLowerCase() }));
+  const sent = m.parentFolderId === f.sentitems;
+  return {
+    id: m.id, subject: m.subject || "", preview: m.bodyPreview || "", conv: m.conversationId,
+    date: new Date(sent && m.sentDateTime ? m.sentDateTime : m.receivedDateTime).getTime(),
+    from: { name: fromA.name || "", address: (fromA.address || "").toLowerCase() }, to: map(m.toRecipients), cc: map(m.ccRecipients),
+    link: m.webLink, attach: m.hasAttachments, sent, deleted: m.parentFolderId === f.deleteditems
+  };
+}
+async function fetchFilter(filter, onPage) {
+  const f = await getFolderIds(); const out = [];
+  let url = `/me/messages?$filter=${encodeURIComponent(filter)}&$select=${SEL}&$top=1000`;
   while (url) {
     const page = await graph(url);
-    for (const m of page.value) {
-      if (m.isDraft || m.parentFolderId === folderIds.drafts || m.parentFolderId === folderIds.junkemail) continue;
-      const fromA = m.from?.emailAddress || { name: "", address: "" };
-      const map = l => (l || []).map(r => ({ name: r.emailAddress?.name || "", address: (r.emailAddress?.address || "").toLowerCase() }));
-      out.push({
-        id: m.id, subject: m.subject || "", preview: m.bodyPreview || "", conv: m.conversationId,
-        date: new Date(m.sentDateTime && m.parentFolderId === folderIds.sentitems ? m.sentDateTime : m.receivedDateTime).getTime(),
-        from: { name: fromA.name, address: (fromA.address || "").toLowerCase() }, to: map(m.toRecipients), cc: map(m.ccRecipients),
-        link: m.webLink, attach: m.hasAttachments,
-        mine: m.parentFolderId === folderIds.sentitems || mine.includes((fromA.address || "").toLowerCase()),
-        deleted: m.parentFolderId === folderIds.deleteditems
-      });
-    }
-    onProgress(out.length);
+    for (const m of page.value) out.push({ raw: m, msg: mapMsg(m, f) });
+    onPage(page.value.length);
     url = page["@odata.nextLink"];
   }
   return out;
+}
+/* κατεβάζει το διάστημα [a, b) σε PARALLEL κομμάτια ταυτόχρονα (η Microsoft επιτρέπει έως 4 ταυτόχρονα ανά γραμματοκιβώτιο) */
+async function fetchRangeParallel(a, b, onProgress) {
+  const step = Math.max(3600000, Math.ceil((b - a) / PARALLEL)); const parts = [];
+  for (let s = a; s < b; s += step) parts.push([s, Math.min(b, s + step)]);
+  let n = 0; const tick = k => { n += k; onProgress(n); };
+  const res = await Promise.all(parts.map(([s, e]) =>
+    fetchFilter(`receivedDateTime ge ${new Date(s).toISOString()} and receivedDateTime lt ${new Date(e).toISOString()}`, tick)));
+  return res.flat().map(x => x.msg).filter(Boolean);
+}
+/* IndexedDB */
+function idb() { return new Promise((ok, no) => { const r = indexedDB.open("atheneos-anazitiseis", 1);
+  r.onupgradeneeded = () => r.result.createObjectStore("cache"); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error); }); }
+async function idbGet(k) { try { const d = await idb(); return await new Promise(ok => { const q = d.transaction("cache").objectStore("cache").get(k); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); }); } catch (e) { return null; } }
+async function idbPut(k, v) { try { const d = await idb(); await new Promise(ok => { const t = d.transaction("cache", "readwrite"); t.objectStore("cache").put(v, k); t.oncomplete = ok; t.onerror = ok; }); } catch (e) {} }
+async function idbClear() { try { const d = await idb(); await new Promise(ok => { const t = d.transaction("cache", "readwrite"); t.objectStore("cache").clear(); t.oncomplete = ok; t.onerror = ok; }); } catch (e) {} }
+
+let memCache = null;
+async function getMessages(fromDate, onProgress, force) {
+  const key = "u:" + account.homeAccountId;
+  let c = force ? null : (memCache && memCache.key === key ? memCache : await idbGet(key));
+  const need = fromDate.getTime(), started = Date.now();
+  let info;
+  if (!c) {
+    const msgs = await fetchRangeParallel(need, Date.now() + 86400000, onProgress);
+    c = { key, from: need, fetchedAt: started, msgs }; info = "πλήρης ανάκτηση";
+  } else {
+    const byId = new Map(c.msgs.map(m => [m.id, m])); let changed = 0;
+    if (need < c.from) {                                   // πιο παλιά περίοδος από ό,τι υπάρχει στη μνήμη
+      const older = await fetchRangeParallel(need, c.from, onProgress);
+      older.forEach(m => byId.set(m.id, m)); changed += older.length; c.from = need;
+    }
+    if (Date.now() - c.fetchedAt > 30000) {                // μόνο ό,τι άλλαξε από την τελευταία φορά
+      const since = new Date(c.fetchedAt - 180000).toISOString();
+      const delta = await fetchFilter(`lastModifiedDateTime ge ${since}`, k => onProgress(k));
+      for (const { raw, msg } of delta) {
+        if (new Date(raw.receivedDateTime).getTime() < c.from) continue;
+        if (msg) byId.set(msg.id, msg); else byId.delete(raw.id);
+      }
+      changed += delta.length; c.fetchedAt = started;
+    }
+    const oldest = Math.min(c.from, Date.now() - KEEP_DAYS * 86400000);
+    c.msgs = [...byId.values()].filter(m => m.date >= oldest);
+    info = changed ? `ενημερώθηκαν ${changed} μηνύματα` : "από τη μνήμη";
+  }
+  memCache = c; idbPut(key, c);
+  const mine = myAddresses();
+  const msgs = c.msgs.filter(m => m.date >= need).map(m => ({ ...m, mine: m.sent || mine.includes(m.from.address) }));
+  return { msgs, info };
 }
 
 /* ---------- demo data ---------- */
@@ -563,7 +618,7 @@ $("#minWait").onchange = e => state.minWait = +e.target.value || 0;
 $("#kw").oninput = e => state.kw = e.target.value;
 
 /* ---------- run ---------- */
-let cache = { key: null, msgs: null };
+let forceNext = false;
 async function run() {
   const s = currentSearch(); if (!s) return;
   if (!state.groups.length) { $("#results").innerHTML = `<div class="empty">Επιλέξτε τουλάχιστον μία ομάδα επαφών.</div>`; return; }
@@ -571,16 +626,13 @@ async function run() {
   $("#runBtn").disabled = true;
   $("#results").innerHTML = `<div class="progress"><span class="spin"></span>Ανάκτηση email…</div>`;
   try {
-    let msgs;
+    let msgs, info = "", t0 = performance.now();
     if (demo) msgs = demoMessages();
     else {
-      const key = account.homeAccountId + "|" + state.from.getTime();
-      if (cache.key === key && Date.now() - cache.at < 5 * 60000) msgs = cache.msgs;
-      else {
-        msgs = await fetchMessages(state.from, n => $("#results").innerHTML = `<div class="progress"><span class="spin"></span>Ανάκτηση email… ${n} μηνύματα</div>`);
-        cache = { key, msgs, at: Date.now() };
-      }
+      const r = await getMessages(state.from, n => $("#results").innerHTML = `<div class="progress"><span class="spin"></span>Ανάκτηση email… ${n} μηνύματα</div>`, forceNext);
+      msgs = r.msgs; info = r.info; forceNext = false;
     }
+    state.info = info + " · " + ((performance.now() - t0) / 1000).toFixed(1) + " δευτ.";
     const rows = runEngine(msgs, s, { from: state.from.getTime(), to: state.to.getTime(), minWait: state.minWait, groups: state.groups, kw: state.kw });
     state.lastRows = rows; state.counts[s.id] = rows.length; renderList(); renderResults(s, rows, msgs.length);
   } catch (e) {
@@ -597,7 +649,8 @@ function renderResults(s, rows, scanned) {
   const who = s.type === "theirReply" ? "Προς" : s.type === "myReply" ? "Από" : "Επαφή";
   let h = `<div class="summary"><div class="stat"><div class="num">${rows.length}</div><div class="lbl">σύνολο${demo ? ' · <span class="demo-tag">δείγμα</span>' : ""}</div></div>`;
   order.forEach(g => h += `<div class="stat"><div class="num">${(byG[g] || []).length}</div><div class="lbl">${esc(groupName(g))}</div></div>`);
-  h += `</div><div class="hint">Ελέγχθηκαν ${scanned} μηνύματα · ${iso(state.from)} έως ${iso(state.to)}</div>`;
+  h += `</div><div class="hint">Ελέγχθηκαν ${scanned} μηνύματα · ${iso(state.from)} έως ${iso(state.to)}${!demo && state.info ? " · " + esc(state.info) : ""}
+    ${!demo ? ` · <a href="#" id="fullRefresh">πλήρης ανανέωση</a>` : ""}</div>`;
   if (!rows.length) h += `<div class="empty">Δεν βρέθηκε τίποτα. 👍</div>`;
   order.forEach(g => {
     const list = byG[g]; if (!list) return;
@@ -614,6 +667,7 @@ function renderResults(s, rows, scanned) {
     h += `</tbody></table></div>`;
   });
   $("#results").innerHTML = h;
+  const fr = $("#fullRefresh"); if (fr) fr.onclick = e => { e.preventDefault(); forceNext = true; run(); };
 }
 $("#csvBtn").onclick = () => {
   const s = currentSearch();
@@ -706,7 +760,7 @@ function renderUser() {
   const box = $("#userBox");
   if (demo) { box.innerHTML = `<span class="demo-tag">Δοκιμή με δείγμα</span> <button class="btn ghost small" id="exitDemo">Έξοδος</button>`; $("#exitDemo").onclick = () => { demo = false; state.counts = {}; renderUser(); $("#results").innerHTML = ""; }; return; }
   if (account) { box.innerHTML = `<span>${esc(account.name || account.username)}<br><small>${esc(account.username)}</small></span><button class="btn ghost small" id="logout">Αποσύνδεση</button>`;
-    $("#logout").onclick = () => msal.logoutRedirect({ account }); return; }
+    $("#logout").onclick = async () => { await idbClear(); msal.logoutRedirect({ account }); }; return; }
   box.innerHTML = `<button class="btn ghost small" id="demoBtn">Δοκιμή με δείγμα</button>` + (configured() ? `<button class="btn primary" id="login" style="background:var(--card);color:var(--navy)">Σύνδεση Microsoft 365</button>` : "");
   $("#demoBtn").onclick = () => { demo = true; state.counts = {}; renderUser(); notice(""); run(); };
   if (configured()) $("#login").onclick = () => msal.loginRedirect({ scopes: SCOPES });
