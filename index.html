@@ -235,8 +235,9 @@ footer img{height:46px}
       <div class="panel">
         <h3>Κοινόχρηστα γραμματοκιβώτια</h3>
         <textarea id="sharedEd" placeholder="π.χ. motor@atheneosbrokers.gr"></textarea>
-        <div class="hint">Ένα ανά γραμμή. Εμφανίζονται στην επιλογή «Γραμματοκιβώτιο». Ο καθένας βλέπει μόνο όσα έχει ήδη πρόσβαση στο Outlook.</div>
+        <div class="hint">Συνήθως δεν χρειάζεται: η εφαρμογή βρίσκει μόνη της σε ποια γραμματοκιβώτια έχετε πρόσβαση. Γράψτε εδώ μόνο όσα δεν εμφανίζονται.</div>
         <div class="hint" id="autoSendAsInfo"></div>
+        <div class="hint" id="accessInfo"></div>
       </div>
       <div class="panel">
         <h3>Αποκλεισμοί αποστολέων</h3>
@@ -341,8 +342,9 @@ const APP_CONFIG = {
 };
 /* =================================================================== */
 
-const APP_VERSION = "1.5.1", APP_DATE = "09/12/2026";
+const APP_VERSION = "1.6", APP_DATE = "09/12/2026";
 const CHANGELOG = [
+  ["1.6", "09/12/2026", "Ο καθένας βλέπει αυτόματα τα γραμματοκιβώτια στα οποία έχει πρόσβαση."],
   ["1.5.1", "09/12/2026", "Εμφανής επιβεβαίωση στην «Αποθήκευση ρυθμίσεων»."],
   ["1.5", "09/12/2026", "Άνοιγμα email στην εφαρμογή Outlook (κλασικό) ή στο web."],
   ["1.4", "09/12/2026", "Κοινές ρυθμίσεις γραφείου που ενημερώνονται αυτόματα για όλους."],
@@ -711,12 +713,47 @@ function detectSendAs(msgs) {
   const list = [...found].sort();
   if (list.join() !== (settings.autoSendAs || []).join()) { settings.autoSendAs = list; saveSettings(); renderMailboxes(); }
 }
-function mailboxList() { return [...new Set([...(settings.sharedMailboxes || []), ...(settings.autoSendAs || [])])].sort(); }
+/* ---- Ποια γραμματοκιβώτια μπορεί να ανοίξει ο χρήστης: δοκιμάζονται ένα-ένα με τα δικά του δικαιώματα ---- */
+const ACCESS_KEY = "atheneos-anazitiseis-access";
+let accessible = null, accessNames = {}, discovering = false;
+async function silentToken(scopes) { try { return (await msal.acquireTokenSilent({ scopes, account })).accessToken; } catch (e) { return null; } }
+async function discoverMailboxes(force) {
+  if (!account || !msal || discovering) return;
+  const key = ACCESS_KEY + ":" + account.homeAccountId;
+  if (!force) { try { const c = JSON.parse(localStorage.getItem(key));
+    if (c && Date.now() - c.at < 12 * 3600000) { accessible = c.list; accessNames = c.names || {}; renderMailboxes(); return; } } catch (e) {} }
+  const tok = await silentToken(SCOPES_SHARED); if (!tok) return;          // χωρίς Mail.Read.Shared: μένει η χειροκίνητη λίστα
+  discovering = true; renderMailboxes();
+  try {
+    const cand = new Map();
+    [...(settings.sharedMailboxes || []), ...(settings.autoSendAs || [])].forEach(a => cand.set(a.toLowerCase(), ""));
+    const dirTok = await silentToken(["User.ReadBasic.All"]);              // όλοι οι λογαριασμοί της εταιρίας (αν έχει δοθεί η άδεια)
+    if (dirTok) {
+      let url = "https://graph.microsoft.com/v1.0/users?$select=displayName,mail&$top=999";
+      while (url) { const r = await fetch(url, { headers: { Authorization: "Bearer " + dirTok } }); if (!r.ok) break; const j = await r.json();
+        j.value.forEach(u => { if (u.mail && isInternal(u.mail)) cand.set(u.mail.toLowerCase(), u.displayName || ""); }); url = j["@odata.nextLink"]; }
+    }
+    primaryAddresses().forEach(a => cand.delete(a));
+    const list = [], names = {}, todo = [...cand.keys()];
+    await Promise.all([0, 1, 2, 3].map(async () => {
+      while (todo.length) { const a = todo.shift();
+        try { const r = await fetch(`https://graph.microsoft.com/v1.0/users/${encodeURIComponent(a)}/mailFolders/inbox?$select=id`, { headers: { Authorization: "Bearer " + tok } });
+          if (r.ok) { list.push(a); names[a] = cand.get(a); } } catch (e) {} }
+    }));
+    accessible = list.sort(); accessNames = names;
+    try { localStorage.setItem(key, JSON.stringify({ at: Date.now(), list: accessible, names })); } catch (e) {}
+  } finally { discovering = false; renderMailboxes(); if (!$("#tab-settings").classList.contains("hidden")) renderSettings(); }
+}
+function mailboxList() {
+  if (accessible) return accessible;
+  return [...new Set([...(settings.sharedMailboxes || []), ...(settings.autoSendAs || [])])].sort();
+}
 function renderMailboxes() {
   const list = mailboxList();
-  $("#mbRow").style.display = list.length ? "" : "none";
+  $("#mbRow").style.display = list.length || discovering ? "" : "none";
   if (state.mailbox && !list.includes(state.mailbox)) state.mailbox = "";
-  $("#mbSel").innerHTML = `<option value="">Το δικό μου</option>` + list.map(a => `<option value="${esc(a)}" ${a === state.mailbox ? "selected" : ""}>${esc(a)}</option>`).join("");
+  $("#mbSel").innerHTML = `<option value="">Το δικό μου</option>` + list.map(a => `<option value="${esc(a)}" ${a === state.mailbox ? "selected" : ""}>${esc(accessNames[a] ? accessNames[a] + " — " + a : a)}</option>`).join("")
+    + (discovering ? `<option disabled>Έλεγχος πρόσβασης…</option>` : "");
 }
 function renderRun() {
   const s = currentSearch(); if (!s) return;
@@ -878,6 +915,10 @@ function renderSettings() {
   $("#sharedEd").value = own("sharedMailboxes").join("\n");
   const au = settings.autoSendAs || [];
   $("#autoSendAsInfo").innerHTML = au.length ? `<b>Εντοπίστηκαν αυτόματα</b> από τα Απεσταλμένα σας (δεν χρειάζεται να τα γράψετε): ${au.map(esc).join(", ")} · <a href="#" id="clearAuto">καθαρισμός</a>` : "Οι διευθύνσεις από τις οποίες στέλνετε (π.χ. ως motor@) εντοπίζονται αυτόματα μετά την πρώτη αναζήτηση.";
+  $("#accessInfo").innerHTML = discovering ? "Έλεγχος πρόσβασης σε γραμματοκιβώτια…" : accessible
+    ? `<b>Έχετε πρόσβαση σε:</b> ${accessible.length ? accessible.map(a => esc(accessNames[a] ? accessNames[a] + " (" + a + ")" : a)).join(", ") : "κανένα άλλο γραμματοκιβώτιο"} · <a href="#" id="recheckAccess">έλεγχος ξανά</a>`
+    : (account ? "Ο αυτόματος έλεγχος πρόσβασης χρειάζεται την άδεια Mail.Read.Shared." : "");
+  const ra = $("#recheckAccess"); if (ra) ra.onclick = e => { e.preventDefault(); discoverMailboxes(true); renderSettings(); };
   const ca = $("#clearAuto"); if (ca) ca.onclick = e => { e.preventDefault(); settings.autoSendAs = []; saveSettings(); renderSettings(); };
   $("#exclEd").value = own("exclude").join("\n");
   $("#exclSubjEd").value = own("excludeSubjects").join("\n");
@@ -934,7 +975,7 @@ function renderUser() {
   const box = $("#userBox");
   if (demo) { box.innerHTML = `<span class="demo-tag">Δοκιμή με δείγμα</span> <button class="btn ghost small" id="exitDemo">Έξοδος</button>`; $("#exitDemo").onclick = () => { demo = false; state.counts = {}; renderUser(); $("#results").innerHTML = ""; }; return; }
   if (account) { box.innerHTML = `<span>${esc(account.name || account.username)}<br><small>${esc(account.username)}</small></span><button class="btn ghost small" id="logout">Αποσύνδεση</button>`;
-    $("#logout").onclick = async () => { await idbClear(); msal.logoutRedirect({ account }); }; return; }
+    $("#logout").onclick = async () => { await idbClear(); try { localStorage.removeItem(ACCESS_KEY + ":" + account.homeAccountId); } catch (x) {} msal.logoutRedirect({ account }); }; return; }
   box.innerHTML = `<button class="btn ghost small" id="demoBtn">Δοκιμή με δείγμα</button>` + (configured() ? `<button class="btn primary" id="login" style="background:var(--card);color:var(--navy)">Σύνδεση Microsoft 365</button>` : "");
   $("#demoBtn").onclick = () => { demo = true; state.counts = {}; renderUser(); notice(""); run(); };
   if (configured()) $("#login").onclick = () => msal.loginRedirect({ scopes: SCOPES });
@@ -950,6 +991,7 @@ $("#versionInfo").innerHTML = `<b>Έκδοση ${APP_VERSION}</b> · ιστορ�
   if (account) { try { me = await graph("/me?$select=displayName,mail,userPrincipalName,proxyAddresses"); } catch (e) { try { me = await graph("/me"); } catch (x) {} } }
   if (account && central) { buildEffective(); selectSearch(settings.searches.some(s => s.id === state.searchId) ? state.searchId : settings.searches[0]?.id); }
   renderUser();
+  if (account) discoverMailboxes(false);
 })();
 </script>
 </body>
