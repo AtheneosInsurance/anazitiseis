@@ -247,12 +247,19 @@ footer img{height:46px}
     <div class="panel">
       <div class="row" style="margin:0">
         <button class="btn primary" id="saveSettings">Αποθήκευση ρυθμίσεων</button>
-        <button class="btn" id="exportSettings">Εξαγωγή ρυθμίσεων (για διανομή)</button>
-        <label class="btn" style="display:inline-block">Εισαγωγή ρυθμίσεων<input type="file" id="importSettings" accept=".json" class="hidden"></label>
         <span class="spacer"></span>
-        <button class="btn danger" id="resetSettings">Επαναφορά προεπιλογών</button>
+        <button class="btn danger" id="resetSettings">Διαγραφή των δικών μου αλλαγών</button>
       </div>
-      <div class="hint">Οι ρυθμίσεις αποθηκεύονται μόνο σε αυτόν τον browser. Με «Εξαγωγή» παίρνετε ένα αρχείο που μπορεί να εισαχθεί από συναδέλφους, ώστε να έχουν τις ίδιες ομάδες και αναζητήσεις.</div>
+      <div class="hint" id="centralInfo"></div>
+    </div>
+    <div class="panel hidden" id="adminBox">
+      <h3>Διαχειριστής · Δημοσίευση για όλους</h3>
+      <div class="hint" style="margin-bottom:12px">Οι ομάδες, οι αναζητήσεις και οι αποκλεισμοί που βλέπετε εδώ γίνονται οι <b>κοινές ρυθμίσεις όλου του γραφείου</b>. Οι συνάδελφοι τις παίρνουν αυτόματα την επόμενη φορά που θα ανοίξουν την εφαρμογή (οι προσωπικές τους προσθήκες μένουν).</div>
+      <div class="row" style="margin:0">
+        <button class="btn primary" id="publishSettings">1. Λήψη αρχείου settings.json</button>
+        <a class="btn" id="uploadLink" href="https://github.com/AtheneosInsurance/anazitiseis/upload/main" target="_blank" rel="noopener" style="text-decoration:none">2. Ανέβασμα στο GitHub ↗</a>
+      </div>
+      <div class="hint">Στο GitHub σύρετε το αρχείο <b>settings.json</b> στη σελίδα και πατήστε <b>Commit changes</b>. Σε 1–2 λεπτά ισχύει για όλους.</div>
     </div>
   </section>
 
@@ -267,7 +274,7 @@ footer img{height:46px}
         <li><b>Δεν έχω απαντήσει</b> — email που λάβατε μέσα στην περίοδο, όπου το τελευταίο μήνυμα της συνομιλίας είναι του άλλου και δεν έχετε απαντήσει. Όσα έχετε διαγράψει αγνοούνται.</li>
         <li><b>Αναζήτηση λέξεων</b> — όλα τα email (εισερχόμενα ή/και απεσταλμένα) της περιόδου με τις λέξεις-κλειδιά, ανά ομάδα επαφών.</li>
       </ul>
-      <p><b>Ομάδες επαφών</b>: ορίζονται στις «Ρυθμίσεις ομάδων» με domains (π.χ. <i>interamerican.gr</i>) ή ολόκληρες διευθύνσεις. Μπορείτε να προσθέσετε όσες ομάδες θέλετε.</p>
+      <p><b>Ομάδες επαφών</b>: ορίζονται στις «Ρυθμίσεις ομάδων» με domains (π.χ. <i>interamerican.gr</i>) ή ολόκληρες διευθύνσεις. Οι <b>κοινές</b> ομάδες και αναζητήσεις τις ορίζει ο διαχειριστής και ενημερώνονται αυτόματα για όλους· ο καθένας μπορεί να προσθέσει και δικές του.</p>
       <p><b>Το κουμπί «Άνοιγμα»</b> ανοίγει το συγκεκριμένο email στο Outlook στο web.</p>
       <p><b>Περιορισμοί</b>: «απάντηση» θεωρείται μήνυμα μέσα στην ίδια συνομιλία (ίδιο νήμα). Αν απαντήσατε με καινούργιο email αντί για «Απάντηση», η εφαρμογή δεν το καταλαβαίνει. Οι λέξεις-κλειδιά ψάχνονται στο θέμα και στους πρώτους ~250 χαρακτήρες του κειμένου. </p>
       <p><b>Απαντήσεις συναδέλφων</b>: αν στη συνομιλία το τελευταίο μήνυμα είναι συναδέλφου (π.χ. απάντησε και σας έβαλε στην κοινοποίηση), θεωρείται απαντημένο. Με την επιλογή «όσα χειρίζεται συνάδελφος» κρύβονται και οι συνομιλίες όπου ο πελάτης ξαναέγραψε μετά την απάντηση του συναδέλφου.</p>
@@ -321,6 +328,7 @@ footer img{height:46px}
    Συμπληρώστε τα στοιχεία της εγγραφής εφαρμογής (Microsoft Entra ID).
    Δείτε το README για τα βήματα.                                        */
 const APP_CONFIG = {
+  admins: ["p.atheneos@atheneosbrokers.gr"],   // όσοι δημοσιεύουν τις κεντρικές ρυθμίσεις για όλο το γραφείο
   clientId: "99ea5613-d78b-46ce-a68e-c40b97ca1ff7",
   tenantId: "84ba70b5-5e4a-4b01-94f0-e4268cc090d3"
 };
@@ -369,7 +377,47 @@ function loadSettings() {
   try { const s = JSON.parse(localStorage.getItem(STORE_KEY)); if (s && s.version === 1 && Array.isArray(s.groups)) { s.sharedMailboxes = s.sharedMailboxes || []; s.searches.forEach(x => { if (x.coll === undefined) x.coll = true; }); return s; } } catch (e) {}
   return clone(DEFAULT_SETTINGS);
 }
-function saveSettings() { try { localStorage.setItem(STORE_KEY, JSON.stringify(settings)); } catch (e) {} }
+/* ---- Κεντρικές ρυθμίσεις (settings.json στο GitHub) + προσωπικές προσθήκες του καθενός ---- */
+const LISTS = ["internalDomains", "exclude", "excludeSubjects", "sharedMailboxes"];
+const PERSONAL_ONLY = ["myAliases", "autoSendAs"];
+let central = null, personal = null;
+const isAdmin = () => !!account && APP_CONFIG.admins.map(a => a.toLowerCase()).includes((account.username || "").toLowerCase());
+const layered = () => !!central && !isAdmin();
+async function loadCentral() {
+  try { const r = await fetch("settings.json?t=" + Date.now(), { cache: "no-store" });
+    if (r.ok) { const c = await r.json(); if (c.version === 1 && Array.isArray(c.groups) && Array.isArray(c.searches)) central = c; } } catch (e) {}
+}
+function buildEffective() {
+  if (!central) { settings = personal; return; }
+  if (isAdmin()) {      // ο διαχειριστής δουλεύει σε πλήρες αντίγραφο, που το δημοσιεύει
+    if (!personal.dirty && (personal.basePublishedAt || "") < (central.publishedAt || "")) {
+      personal = { ...clone(central), myAliases: personal.myAliases || [], autoSendAs: personal.autoSendAs || [], basePublishedAt: central.publishedAt, dirty: false };
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(personal)); } catch (e) {}
+    }
+    settings = personal; return;
+  }
+  if (!personal.layered) {  // πρώτη φορά με κεντρικές: κρατάμε μόνο τις καθαρά προσωπικές προσθήκες
+    const defIds = new Set([...DEFAULT_SETTINGS.groups.map(g => g.id), ...DEFAULT_SETTINGS.searches.map(s => s.id)]);
+    personal = { version: 1, layered: true,
+      groups: (personal.groups || []).filter(g => !defIds.has(g.id)), searches: (personal.searches || []).filter(s => !defIds.has(s.id)),
+      internalDomains: [], exclude: [], excludeSubjects: [], sharedMailboxes: personal.sharedMailboxes || [],
+      myAliases: personal.myAliases || [], autoSendAs: personal.autoSendAs || [] };
+  }
+  const cIds = new Set([...central.groups.map(g => g.id), ...central.searches.map(s => s.id)]);
+  settings = { version: 1,
+    groups: [...central.groups.map(g => ({ ...clone(g), central: true })), ...personal.groups.filter(g => !cIds.has(g.id))],
+    searches: [...central.searches.map(s => ({ ...clone(s), central: true })), ...personal.searches.filter(s => !cIds.has(s.id))],
+    restName: central.restName || "Πελάτες", myAliases: personal.myAliases || [], autoSendAs: personal.autoSendAs || [] };
+  LISTS.forEach(k => settings[k] = [...new Set([...(central[k] || []), ...(personal[k] || [])])]);
+}
+function saveSettings() {
+  if (layered()) {
+    personal = { version: 1, layered: true, groups: settings.groups.filter(g => !g.central), searches: settings.searches.filter(s => !s.central),
+      myAliases: settings.myAliases || [], autoSendAs: settings.autoSendAs || [] };
+    LISTS.forEach(k => personal[k] = (settings[k] || []).filter(x => !(central[k] || []).includes(x)));
+  } else { personal = settings; if (central && isAdmin()) personal.dirty = true; }
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(personal)); } catch (e) {}
+}
 function groupName(id) { if (id === REST) return settings.restName || "Υπόλοιποι"; return settings.groups.find(g => g.id === id)?.name || id; }
 function allGroupIds() { return [...settings.groups.map(g => g.id), REST]; }
 const TYPE_LABEL = { theirReply: "Στάλθηκαν από εμένα — χωρίς απάντηση", myReply: "Ήρθαν σε εμένα — δεν έχω απαντήσει", keyword: "Αναζήτηση λέξεων" };
@@ -618,7 +666,7 @@ function renderList() {
   $("#searchList").innerHTML = settings.searches.map(s => `
     <div class="s-item ${s.id === state.searchId ? "active" : ""}" data-id="${s.id}">
       ${state.counts[s.id] != null ? `<span class="cnt">${state.counts[s.id]}</span>` : ""}
-      <div class="n">${esc(s.name)}</div><div class="t">${TYPE_LABEL[s.type]}</div>
+      <div class="n">${esc(s.name)}</div><div class="t">${TYPE_LABEL[s.type]}${s.central && layered() ? " · κοινή για όλους" : ""}</div>
     </div>`).join("") || `<div class="hint">Δεν υπάρχουν αναζητήσεις.</div>`;
   document.querySelectorAll(".s-item").forEach(el => el.onclick = () => { selectSearch(el.dataset.id); });
 }
@@ -736,7 +784,10 @@ function openEditor(s, isNew) {
   $("#mTitle").textContent = isNew ? "Νέα αναζήτηση" : "Επεξεργασία αναζήτησης";
   $("#mName").value = s.name; $("#mType").value = s.type; $("#mDays").value = s.days; $("#mMin").value = s.minWait;
   $("#mKw").value = s.keywords || ""; $("#mOnlyTo").checked = !!s.onlyTo; $("#mColl").checked = s.coll !== false; $("#mDir").value = s.dir || "in";
-  $("#mDelete").style.visibility = isNew ? "hidden" : "visible";
+  const locked = s.central && layered();
+  $("#mDelete").style.visibility = isNew || locked ? "hidden" : "visible";
+  $("#mSave").textContent = locked ? "Αποθήκευση ως δική μου" : "Αποθήκευση";
+  $("#mTitle").textContent = locked ? "Κοινή αναζήτηση (αλλαγές = νέο προσωπικό αντίγραφο)" : $("#mTitle").textContent;
   renderEditorGroups(); toggleEditorOpts(); $("#modalBg").classList.add("show");
 }
 function renderEditorGroups() {
@@ -749,7 +800,8 @@ $("#mCancel").onclick = () => $("#modalBg").classList.remove("show");
 $("#mSave").onclick = () => {
   const s = { id: editing.id, name: $("#mName").value.trim() || "Χωρίς όνομα", type: $("#mType").value, groups: editing.groups,
     days: Math.max(1, +$("#mDays").value || 15), minWait: Math.max(0, +$("#mMin").value || 0), keywords: $("#mKw").value.trim(), onlyTo: $("#mOnlyTo").checked, coll: $("#mColl").checked, dir: $("#mDir").value };
-  if (editing.isNew) settings.searches.push(s); else settings.searches = settings.searches.map(x => x.id === s.id ? s : x);
+  if (editing.central && layered()) { s.id = uid(); if (s.name === editing.name) s.name += " (δική μου)"; settings.searches.push(s); }
+  else if (editing.isNew) settings.searches.push(s); else settings.searches = settings.searches.map(x => x.id === s.id ? s : x);
   saveSettings(); $("#modalBg").classList.remove("show"); delete state.counts[s.id]; selectSearch(s.id);
 };
 $("#mDelete").onclick = () => {
@@ -762,46 +814,61 @@ $("#addSearch").onclick = () => openEditor({ id: uid(), name: "", type: "myReply
 
 /* ---------- settings tab ---------- */
 function renderSettings() {
-  $("#groupsEd").innerHTML = settings.groups.map((g, i) => `
-    <div class="gcard"><div class="top"><input type="text" data-gi="${i}" class="gname" value="${esc(g.name)}">
-      <button class="btn small danger" data-del="${i}" title="Διαγραφή ομάδας">✕</button></div>
-      <textarea data-gi="${i}" class="gmem" placeholder="ένα domain ή email ανά γραμμή">${esc(g.members.join("\n"))}</textarea>
-      <div class="hint">Ένα ανά γραμμή: domain (π.χ. <b>interamerican.gr</b>) ή πλήρες email.</div></div>`).join("");
-  $("#restName").value = settings.restName;
-  $("#internalEd").value = settings.internalDomains.join("\n");
+  const L = layered();
+  $("#groupsEd").innerHTML = settings.groups.map((g, i) => { const lk = g.central && L; return `
+    <div class="gcard"><div class="top"><input type="text" data-gi="${i}" class="gname" value="${esc(g.name)}" ${lk ? "disabled" : ""}>
+      ${lk ? `<span class="badge">κοινή</span>` : `<button class="btn small danger" data-del="${i}" title="Διαγραφή ομάδας">✕</button>`}</div>
+      <textarea data-gi="${i}" class="gmem" placeholder="ένα domain ή email ανά γραμμή" ${lk ? "disabled" : ""}>${esc(g.members.join("\n"))}</textarea>
+      <div class="hint">${lk ? "Κοινή ομάδα του γραφείου — αλλάζει μόνο από τον διαχειριστή. Για δικές σας επαφές φτιάξτε «Νέα ομάδα»." : "Ένα ανά γραμμή: domain (π.χ. <b>interamerican.gr</b>) ή πλήρες email."}</div></div>`; }).join("");
+  $("#restName").value = settings.restName; $("#restName").disabled = L;
+  const own = k => L ? (personal[k] || []) : (settings[k] || []);
+  const cinfo = k => L && (central[k] || []).length ? `<br><b>Κοινά για όλους:</b> ${(central[k]).map(esc).join(", ")}<br><b>Παρακάτω μόνο οι δικές σας προσθήκες.</b>` : "";
+  ["internalEd:internalDomains", "sharedEd:sharedMailboxes", "exclEd:exclude", "exclSubjEd:excludeSubjects"].forEach(p => { const [id, k] = p.split(":");
+    let h = $("#" + id).parentElement.querySelector(".cinfo"); if (!h) { h = document.createElement("div"); h.className = "hint cinfo"; $("#" + id).before(h); }
+    h.innerHTML = cinfo(k); });
+  $("#internalEd").value = own("internalDomains").join("\n");
   $("#aliasEd").value = settings.myAliases.join("\n");
-  $("#sharedEd").value = (settings.sharedMailboxes || []).join("\n");
+  $("#sharedEd").value = own("sharedMailboxes").join("\n");
   const au = settings.autoSendAs || [];
   $("#autoSendAsInfo").innerHTML = au.length ? `<b>Εντοπίστηκαν αυτόματα</b> από τα Απεσταλμένα σας (δεν χρειάζεται να τα γράψετε): ${au.map(esc).join(", ")} · <a href="#" id="clearAuto">καθαρισμός</a>` : "Οι διευθύνσεις από τις οποίες στέλνετε (π.χ. ως motor@) εντοπίζονται αυτόματα μετά την πρώτη αναζήτηση.";
   const ca = $("#clearAuto"); if (ca) ca.onclick = e => { e.preventDefault(); settings.autoSendAs = []; saveSettings(); renderSettings(); };
-  $("#exclEd").value = settings.exclude.join("\n");
-  $("#exclSubjEd").value = settings.excludeSubjects.join("\n");
+  $("#exclEd").value = own("exclude").join("\n");
+  $("#exclSubjEd").value = own("excludeSubjects").join("\n");
+  $("#adminBox").classList.toggle("hidden", !(isAdmin() || (!account && !central)));
+  $("#centralInfo").innerHTML = central ? `Κοινές ρυθμίσεις γραφείου: δημοσιεύτηκαν ${central.publishedAt ? fmtDate(central.publishedAt) : ""}${central.publishedBy ? " από " + esc(central.publishedBy) : ""}.` + (isAdmin() && personal.dirty ? " <b>Έχετε αλλαγές που δεν έχουν δημοσιευτεί.</b>" : "") : "Δεν έχουν δημοσιευτεί ακόμη κοινές ρυθμίσεις — ο καθένας έχει τις δικές του.";
   document.querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
     readSettingsForm(); const g = settings.groups[+b.dataset.del];
     if (!confirm("Διαγραφή της ομάδας «" + g.name + "»;")) return;
     settings.groups.splice(+b.dataset.del, 1); renderSettings(); });
 }
 function readSettingsForm() {
-  document.querySelectorAll(".gname").forEach(i => settings.groups[+i.dataset.gi].name = i.value.trim() || "Ομάδα");
-  document.querySelectorAll(".gmem").forEach(t => settings.groups[+t.dataset.gi].members = t.value.split(/\n+/).map(x => x.trim()).filter(Boolean));
-  settings.restName = $("#restName").value.trim() || "Υπόλοιποι";
-  settings.internalDomains = $("#internalEd").value.split(/\n+/).map(x => x.trim()).filter(Boolean);
+  const L = layered(), withC = (k, arr) => L ? [...new Set([...(central[k] || []), ...arr])] : arr;
+  document.querySelectorAll(".gname:not([disabled])").forEach(i => settings.groups[+i.dataset.gi].name = i.value.trim() || "Ομάδα");
+  document.querySelectorAll(".gmem:not([disabled])").forEach(t => settings.groups[+t.dataset.gi].members = t.value.split(/\n+/).map(x => x.trim()).filter(Boolean));
+  if (!L) settings.restName = $("#restName").value.trim() || "Υπόλοιποι";
+  settings.internalDomains = withC("internalDomains", $("#internalEd").value.split(/\n+/).map(x => x.trim()).filter(Boolean));
   settings.myAliases = $("#aliasEd").value.split(/\n+/).map(x => x.trim()).filter(Boolean);
-  settings.sharedMailboxes = $("#sharedEd").value.split(/\n+/).map(x => x.trim().toLowerCase()).filter(Boolean);
-  settings.exclude = $("#exclEd").value.split(/\n+/).map(x => x.trim()).filter(Boolean);
-  settings.excludeSubjects = $("#exclSubjEd").value.split(/\n+/).map(x => x.trim()).filter(Boolean);
+  settings.sharedMailboxes = withC("sharedMailboxes", $("#sharedEd").value.split(/\n+/).map(x => x.trim().toLowerCase()).filter(Boolean));
+  settings.exclude = withC("exclude", $("#exclEd").value.split(/\n+/).map(x => x.trim()).filter(Boolean));
+  settings.excludeSubjects = withC("excludeSubjects", $("#exclSubjEd").value.split(/\n+/).map(x => x.trim()).filter(Boolean));
 }
 $("#addGroup").onclick = () => { readSettingsForm(); settings.groups.push({ id: "g-" + Math.random().toString(36).slice(2, 8), name: "Νέα ομάδα", members: [] }); renderSettings(); };
 $("#saveSettings").onclick = () => { readSettingsForm(); saveSettings(); state.counts = {}; selectSearch(state.searchId); notice("Οι ρυθμίσεις αποθηκεύτηκαν."); setTimeout(() => notice(""), 2500); };
-$("#resetSettings").onclick = () => { if (!confirm("Επαναφορά όλων των ομάδων και αναζητήσεων στις προεπιλογές;")) return; settings = clone(DEFAULT_SETTINGS); saveSettings(); renderSettings(); selectSearch(settings.searches[0].id); };
-$("#exportSettings").onclick = () => { readSettingsForm(); const a = document.createElement("a");
-  const exp = { ...settings }; delete exp.autoSendAs;   // τα αυτόματα είναι προσωπικά του καθενός
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(exp, null, 2)], { type: "application/json" })); a.download = "atheneos-anazitiseis-rythmiseis.json"; a.click(); };
-$("#importSettings").onchange = async e => {
-  try { const s = JSON.parse(await e.target.files[0].text()); if (s.version !== 1 || !Array.isArray(s.groups) || !Array.isArray(s.searches)) throw 0;
-    s.autoSendAs = settings.autoSendAs || []; s.sharedMailboxes = s.sharedMailboxes || []; settings = s; saveSettings(); renderSettings(); state.counts = {}; selectSearch(settings.searches[0]?.id); notice("Οι ρυθμίσεις εισήχθησαν."); }
-  catch (x) { notice("Το αρχείο δεν είναι έγκυρο αρχείο ρυθμίσεων.", "warn"); }
-  e.target.value = "";
+$("#resetSettings").onclick = () => {
+  if (!confirm(central ? "Διαγραφή των δικών σας ομάδων, αναζητήσεων και προσθηκών; Οι κοινές ρυθμίσεις του γραφείου μένουν." : "Επαναφορά όλων των ομάδων και αναζητήσεων στις προεπιλογές;")) return;
+  const keep = { myAliases: settings.myAliases || [], autoSendAs: settings.autoSendAs || [] };
+  personal = central ? { version: 1, ...keep } : { ...clone(DEFAULT_SETTINGS), ...keep };
+  try { localStorage.setItem(STORE_KEY, JSON.stringify(personal)); } catch (e) {}
+  buildEffective(); renderSettings(); state.counts = {}; selectSearch(settings.searches[0]?.id); };
+$("#publishSettings").onclick = () => {
+  readSettingsForm(); saveSettings();
+  const out = { version: 1, publishedAt: new Date().toISOString(), publishedBy: account?.username || "",
+    groups: settings.groups.map(({ central, ...g }) => g), searches: settings.searches.map(({ central, ...s }) => s), restName: settings.restName };
+  LISTS.forEach(k => out[k] = settings[k] || []);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(out, null, 2)], { type: "application/json" })); a.download = "settings.json"; a.click();
+  personal.basePublishedAt = out.publishedAt; personal.dirty = false; try { localStorage.setItem(STORE_KEY, JSON.stringify(personal)); } catch (e) {}
+  notice("Το settings.json κατέβηκε. Πατήστε «2. Ανέβασμα στο GitHub» και σύρετε το αρχείο στη σελίδα.");
 };
 
 /* ---------- tabs & auth UI ---------- */
@@ -823,10 +890,12 @@ function renderUser() {
 }
 
 (async function start() {
+  personal = settings; await loadCentral(); buildEffective();
   selectSearch(state.searchId);
   if (!configured()) notice("Η εφαρμογή δεν έχει ρυθμιστεί ακόμη για σύνδεση στο Microsoft 365 (λείπει το Client ID). Μπορείτε να τη δοκιμάσετε με το κουμπί <b>«Δοκιμή με δείγμα»</b>.", "warn");
   await initMsal();
   if (account) { try { me = await graph("/me?$select=displayName,mail,userPrincipalName,proxyAddresses"); } catch (e) { try { me = await graph("/me"); } catch (x) {} } }
+  if (account && central) { buildEffective(); selectSearch(settings.searches.some(s => s.id === state.searchId) ? state.searchId : settings.searches[0]?.id); }
   renderUser();
 })();
 </script>
